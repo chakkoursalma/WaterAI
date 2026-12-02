@@ -1,0 +1,307 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>WaterAI - Discover Water Around You</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #eef7f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            padding: 35px;
+            border-radius: 16px;
+            text-align: center;
+            width: 100%;
+            max-width: 520px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            color: #087e8b;
+        }
+
+        p {
+            color: #555;
+            line-height: 1.5;
+        }
+
+        button {
+            background: #087e8b;
+            color: white;
+            border: none;
+            padding: 14px 22px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background: #06636d;
+        }
+
+        button:disabled {
+            background: #8aaeb1;
+            cursor: wait;
+        }
+
+        #result {
+            margin-top: 25px;
+            text-align: left;
+            color: #333;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+        }
+
+        .image-card {
+            background: #f2f8f9;
+            padding: 14px;
+            margin-top: 12px;
+            border-radius: 10px;
+        }
+
+        .image-card h3 {
+            margin: 0 0 8px;
+            color: #087e8b;
+            font-size: 16px;
+        }
+
+        .muted {
+            color: #777;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h1>💧 WaterAI</h1>
+
+        <p>
+            Discover potential water sources around your location
+            using satellite imagery.
+        </p>
+
+        <button id="locationButton" onclick="getUserLocation()">
+            📍 Use My Current Location
+        </button>
+
+        <div id="result"></div>
+
+    </div>
+
+    <script>
+
+        const result = document.getElementById("result");
+        const button = document.getElementById("locationButton");
+
+
+        async function getUserLocation() {
+
+            if (!navigator.geolocation) {
+                result.textContent =
+                    "Your browser does not support location services.";
+                return;
+            }
+
+            button.disabled = true;
+            result.textContent = "Getting your location...";
+
+
+            navigator.geolocation.getCurrentPosition(
+
+                async function(position) {
+
+                    const latitude = position.coords.latitude;
+                    const longitude = position.coords.longitude;
+                    const accuracy = position.coords.accuracy;
+
+                    result.textContent =
+                        "Location received. Searching satellite images...";
+
+
+                    try {
+
+                        const response = await fetch("/api/location", {
+
+                            method: "POST",
+
+                            headers: {
+                                "Content-Type": "application/json"
+                            },
+
+                            body: JSON.stringify({
+                                latitude: latitude,
+                                longitude: longitude,
+                                accuracy: accuracy
+                            })
+
+                        });
+
+
+                        const data = await response.json();
+
+                        if (!response.ok) {
+                            throw new Error(
+                                data.detail || "Satellite search failed."
+                            );
+                        }
+
+
+                        result.replaceChildren();
+
+
+                        const heading = document.createElement("h3");
+                        heading.textContent = "📍 Your location";
+                        result.appendChild(heading);
+
+
+                        const locationInfo = document.createElement("p");
+
+                        locationInfo.textContent =
+                            `Latitude: ${data.latitude.toFixed(6)} | ` +
+                            `Longitude: ${data.longitude.toFixed(6)}`;
+
+                        result.appendChild(locationInfo);
+
+
+                        const accuracyInfo = document.createElement("p");
+
+                        accuracyInfo.textContent =
+                            `GPS accuracy: ${data.accuracy.toFixed(1)} meters`;
+
+                        result.appendChild(accuracyInfo);
+
+
+                        const searchHeading = document.createElement("h3");
+
+                        searchHeading.textContent =
+                            "🛰️ Satellite search results";
+
+                        result.appendChild(searchHeading);
+
+
+                        const summary = document.createElement("p");
+
+                        summary.textContent =
+                            `${data.total_images} suitable Sentinel-2 images found ` +
+                            `within the ${data.search_radius_km} km search radius.`;
+
+                        result.appendChild(summary);
+
+
+                        if (data.images.length === 0) {
+
+                            const noResults = document.createElement("p");
+
+                            noResults.textContent =
+                                "No suitable images found. Try a longer search period.";
+
+                            result.appendChild(noResults);
+
+                        } else {
+
+                            data.images.forEach((image, index) => {
+
+                                const card = document.createElement("div");
+                                card.className = "image-card";
+
+
+                                const title = document.createElement("h3");
+
+                                title.textContent = `Satellite image ${index + 1}`;
+
+                                card.appendChild(title);
+
+
+                                const product = document.createElement("p");
+
+                                product.textContent =
+                                    `Product: ${image.id}`;
+
+                                card.appendChild(product);
+
+
+                                const date = document.createElement("p");
+
+                                date.textContent =
+                                    `Acquisition: ${image.datetime}`;
+
+                                card.appendChild(date);
+
+
+                                const clouds = document.createElement("p");
+
+                                clouds.textContent =
+                                    `Cloud coverage: ${image.cloud_cover}%`;
+
+                                card.appendChild(clouds);
+
+
+                                result.appendChild(card);
+
+                            });
+
+                        }
+
+
+                    } catch (error) {
+
+                        result.textContent = error.message;
+
+                    } finally {
+
+                        button.disabled = false;
+
+                    }
+
+                },
+
+
+                function(error) {
+
+                    const messages = {
+                        1: "Location permission was denied.",
+                        2: "Your location is unavailable.",
+                        3: "Location request timed out."
+                    };
+
+                    result.textContent =
+                        messages[error.code] ||
+                        "An unknown location error occurred.";
+
+                    button.disabled = false;
+
+                },
+
+
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                }
+
+            );
+
+        }
+
+    </script>
+
+</body>
+
+</html>
